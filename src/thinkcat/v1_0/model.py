@@ -51,6 +51,16 @@ def _sdpa_max_batch(
     return torch.cat(outs, dim=0)
 
 
+class _FusedRMSNorm(nn.RMSNorm):
+    """RMSNorm aligning weight dtype to input during inference for fused CUDA kernel dispatch."""
+
+    def forward(self, input: torch.Tensor) -> torch.Tensor:
+        weight = self.weight
+        if not torch.is_grad_enabled() and weight is not None and weight.dtype != input.dtype:
+            weight = weight.to(input.dtype)
+        return F.rms_norm(input, self.normalized_shape, weight, self.eps)
+
+
 class AffineLabelEmbedding(nn.Embedding):
     """Lookup equivalent to applying a biased linear layer to one-hot class labels."""
 
@@ -79,14 +89,14 @@ class TransformerBlock(nn.Module):
         self.heads = heads
         self.head_dim = channels // heads
         self.scaling = scaling
-        self.query_norm = nn.RMSNorm(channels)
-        self.key_value_norm = nn.RMSNorm(channels)
+        self.query_norm = _FusedRMSNorm(channels)
+        self.key_value_norm = _FusedRMSNorm(channels)
         self.qkv = nn.Linear(channels, 3 * channels)
-        self.q_norm = nn.RMSNorm(self.head_dim, eps=1e-6, elementwise_affine=False)
-        self.k_norm = nn.RMSNorm(self.head_dim, eps=1e-6, elementwise_affine=False)
+        self.q_norm = _FusedRMSNorm(self.head_dim, eps=1e-6, elementwise_affine=False)
+        self.k_norm = _FusedRMSNorm(self.head_dim, eps=1e-6, elementwise_affine=False)
         self.out = nn.Linear(channels, channels)
         self.mlp = nn.Sequential(
-            nn.RMSNorm(channels),
+            _FusedRMSNorm(channels),
             nn.Linear(channels, 2 * channels),
             nn.GELU(),
             nn.Linear(2 * channels, channels),
@@ -271,9 +281,12 @@ class CellEmbedding(nn.Module):
         fourier = torch.cat((phase.sin(), phase.cos()), dim=-1)
         numeric = self.num_lin(fourier.to(self.num_lin.weight.dtype))
         category = self.cat_lin(fourier.to(self.cat_lin.weight.dtype))
-        return torch.where(categorical, category, numeric).sum(-2) + self.nan_lin(
+        out = torch.where(categorical, category, numeric).sum(-2) + self.nan_lin(
             missing.to(self.nan_lin.weight.dtype)
         )
+        if not torch.is_grad_enabled() and x.device.type == "cuda" and torch.is_autocast_enabled("cuda"):
+            out = out.to(torch.get_autocast_dtype("cuda"))
+        return out
 
     def forward(
         self,
@@ -406,7 +419,7 @@ class ClassificationCov2Gate(nn.Module):
         self.num_slots = num_slots
         self.low_rank = low_rank
         self.z_proj = nn.Linear(channels, low_rank, bias=False)
-        self.norm1 = nn.RMSNorm(channels)
+        self.norm1 = _FusedRMSNorm(channels)
         self.proj_in = nn.Linear(channels + 4, 64)
         self.act = nn.GELU()
         self.proj_out = nn.Linear(64, 2 * channels)
@@ -528,7 +541,7 @@ class RegressionCov2Gate(nn.Module):
         self.num_bins = num_bins
         self.low_rank = low_rank
         self.z_proj = nn.Linear(channels, low_rank, bias=False)
-        self.norm1 = nn.RMSNorm(channels)
+        self.norm1 = _FusedRMSNorm(channels)
         self.proj_in = nn.Linear(channels + 6, 64)
         self.act = nn.GELU()
         self.proj_out = nn.Linear(64, 2 * channels)
@@ -720,8 +733,8 @@ class MultiScaleLogKDEHead(nn.Module):
 
         self.q_proj = nn.Linear(channels, proj_dim, bias=False)
         self.k_proj = nn.Linear(channels, proj_dim, bias=False)
-        self.q_head_norm = nn.RMSNorm(head_dim, eps=1e-6, elementwise_affine=False)
-        self.k_head_norm = nn.RMSNorm(head_dim, eps=1e-6, elementwise_affine=False)
+        self.q_head_norm = _FusedRMSNorm(head_dim, eps=1e-6, elementwise_affine=False)
+        self.k_head_norm = _FusedRMSNorm(head_dim, eps=1e-6, elementwise_affine=False)
 
         init_betas = torch.logspace(math.log10(1.5), math.log10(24.0), steps=num_heads)
         frac = ((init_betas - self._BETA_MIN) / (self._BETA_MAX - self._BETA_MIN)).clamp(1e-3, 1.0 - 1e-3)
@@ -892,8 +905,8 @@ class MultiScaleRegKrigingHead(nn.Module):
 
         self.q_proj = nn.Linear(channels, proj_dim, bias=False)
         self.k_proj = nn.Linear(channels, proj_dim, bias=False)
-        self.q_head_norm = nn.RMSNorm(head_dim, eps=1e-6, elementwise_affine=False)
-        self.k_head_norm = nn.RMSNorm(head_dim, eps=1e-6, elementwise_affine=False)
+        self.q_head_norm = _FusedRMSNorm(head_dim, eps=1e-6, elementwise_affine=False)
+        self.k_head_norm = _FusedRMSNorm(head_dim, eps=1e-6, elementwise_affine=False)
 
         init_betas = torch.logspace(math.log10(1.5), math.log10(24.0), steps=num_heads)
         frac = ((init_betas - self._BETA_MIN) / (self._BETA_MAX - self._BETA_MIN)).clamp(1e-3, 1.0 - 1e-3)
@@ -1137,7 +1150,7 @@ class ThinkcatModel(nn.Module):
             TransformerBlock(width, cfg.num_embedding_heads, scaling="gated", rotary=True)
             for _ in range(cfg.num_embedding_layers)
         )
-        self.row_norm = nn.RMSNorm(width)
+        self.row_norm = _FusedRMSNorm(width)
         readout_width = width * cfg.num_readout_tokens
         self.row_project: nn.Module = (
             nn.Identity()
@@ -1149,7 +1162,7 @@ class ThinkcatModel(nn.Module):
             TransformerBlock(cfg.icl_channels, cfg.num_icl_heads, scaling="log")
             for _ in range(cfg.num_icl_layers)
         )
-        self.norm = nn.RMSNorm(cfg.icl_channels)
+        self.norm = _FusedRMSNorm(cfg.icl_channels)
         self.head = nn.Sequential(
             nn.Linear(cfg.icl_channels, 2 * cfg.icl_channels),
             nn.GELU(),
