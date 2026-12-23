@@ -43,6 +43,7 @@ The first `fit()` call automatically downloads and caches the [public Thinkcat c
 
 ```python
 from sklearn.datasets import load_breast_cancer
+from sklearn.metrics import accuracy_score, roc_auc_score
 from sklearn.model_selection import train_test_split
 from thinkcat import ThinkcatClassifier
 
@@ -54,12 +55,15 @@ clf = ThinkcatClassifier()                 # default: 16 members
 clf.fit(X_train, y_train)
 probs = clf.predict_proba(X_test)
 preds = clf.predict(X_test)
+print("Predictions (first 5):", preds[:5])
+print(f"ROC-AUC: {roc_auc_score(y_test, probs[:, 1]):.4f}, Accuracy: {accuracy_score(y_test, preds):.4f}")
 ```
 
 ### Regression
 
 ```python
 from sklearn.datasets import load_diabetes
+from sklearn.metrics import r2_score
 from sklearn.model_selection import train_test_split
 from thinkcat import ThinkcatRegressor
 
@@ -73,6 +77,8 @@ mean_pred = reg.predict(X_test)                                                 
 median_pred = reg.predict(X_test, output_type="median")                              # 0.500 quantile
 intervals = reg.predict(X_test, output_type="quantiles", quantiles=[0.1, 0.5, 0.9])  # custom quantiles
 # raw_999 = reg.predict(X_test, output_type="raw")                                   # full 999 quantiles (0.001..0.999)
+print("Predictions (first 5):", mean_pred[:5].round(1))
+print(f"R2 (mean): {r2_score(y_test, mean_pred):.4f}, R2 (median): {r2_score(y_test, median_pred):.4f}")
 ```
 
 See [`examples/`](examples/) for more runnable scripts.
