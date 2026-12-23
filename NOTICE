@@ -1,0 +1,37 @@
+Thinkcat
+Copyright 2026 Thinkcat Labs.
+
+Third-party notices and acknowledgements:
+
+NVIDIA structured-data-models
+  Source: https://github.com/NVIDIA/structured-data-models
+  Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+  License: Apache License 2.0.
+  The Thinkcat backbone (interleaved column/row encoder with inducing points,
+  log-scaled in-context transformer blocks, and multi-class ECOC / 999-quantile
+  output formulation) builds upon and extends concepts from NVIDIA's
+  structured-data-models tabular architecture.
+
+TabPFN
+  Source: https://github.com/PriorLabs/TabPFN
+  Copyright (c) 2026 Prior Labs GmbH.
+  License: Apache License 2.0.
+  The context-only per-value midrank ECDF + 4-harmonic half-period sin/cos
+  feature channel in src/thinkcat/v1_0/model.py follows the TabPFN v3.5
+  design, and the >10-class ECOC formulation in src/thinkcat/v1_0/processing/ecoc.py
+  follows TabPFN Extensions.
+
+Causilo
+  Source: https://github.com/nums-ai/causilo
+  Copyright (c) 2026 Nums AI Inc.
+  License: Apache License 2.0.
+  The versioned package layout (src/thinkcat/v1_0/) and scikit-learn estimator
+  API organization draw inspiration from Causilo.
+
+scikit-learn
+  Source: https://github.com/scikit-learn/scikit-learn
+  License: BSD 3-Clause.
+  The estimator interface follows scikit-learn conventions.
+
+This NOTICE is for attribution purposes only and does not alter the terms of
+any license listed above.

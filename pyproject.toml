@@ -1,0 +1,86 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "thinkcat"
+version = "1.0.0"
+description = "Thinkcat: Tabular Foundation Models for Zero-Shot Classification and Regression"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.10"
+authors = [
+    { name = "Thinkcat Labs", email = "wenhaomin.whm@gmail.com" },
+]
+keywords = [
+    "tabular",
+    "foundation-model",
+    "in-context-learning",
+    "classification",
+    "regression",
+    "scikit-learn",
+    "pytorch",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "huggingface-hub>=0.24",
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "safetensors>=0.4.3",
+    "scikit-learn>=1.4",
+    "scipy>=1.10",
+    "torch>=2.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[project.urls]
+Homepage = "https://github.com/Thinkcat-Labs/Thinkcat"
+Repository = "https://github.com/Thinkcat-Labs/Thinkcat"
+Documentation = "https://github.com/Thinkcat-Labs/Thinkcat/blob/main/docs/inference.md"
+Models = "https://huggingface.co/Thinkcat-Labs/Thinkcat"
+Issues = "https://github.com/Thinkcat-Labs/Thinkcat/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/thinkcat"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "src/thinkcat",
+    "tests",
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "pyproject.toml",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "cuda: tests requiring a CUDA GPU",
+    "slow: slow integration tests",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP"]
+ignore = ["E501"]
