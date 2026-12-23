@@ -666,6 +666,9 @@ class _BaseThinkcatEstimator(BaseEstimator):
                     with torch.cuda.device(dev):
                         torch.cuda.empty_cache()
             torch.cuda.empty_cache()
+        if any(dev.type == "mps" for dev in getattr(self, "_devices_", [])):
+            if hasattr(torch, "mps") and hasattr(torch.mps, "empty_cache"):
+                torch.mps.empty_cache()
 
 
 class ThinkcatClassifier(ClassifierMixin, _BaseThinkcatEstimator):

@@ -59,7 +59,10 @@ class ECOC:
         )
         for code in codebook.unbind(dim=1):
             distance += code.unsqueeze(-1) != code.unsqueeze(-2)
-        rows, cols = torch.triu_indices(num_classes, num_classes, offset=1, device=device)
+        idx_device = torch.device("cpu") if device.type == "mps" else device
+        rows, cols = torch.triu_indices(num_classes, num_classes, offset=1, device=idx_device)
+        if idx_device != device:
+            rows, cols = rows.to(device), cols.to(device)
         pairwise = distance[:, rows, cols]
         score = pairwise.amin(dim=-1) * (pairwise.size(-1) * num_codes + 1) + pairwise.sum(dim=-1)
         return codebook.index_select(0, score.argmax().view(1)).squeeze(0)

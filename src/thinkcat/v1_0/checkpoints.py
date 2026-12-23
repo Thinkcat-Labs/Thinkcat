@@ -245,7 +245,8 @@ def load_pretrained_model(
     with torch.device("meta"):
         model = ThinkcatModel(cfg)
 
-    state_dict = load_file(str(weights_path), device=str(target_device))
+    load_device = "mps" if target_device.type == "mps" else str(target_device)
+    state_dict = load_file(str(weights_path), device=load_device)
     model.load_state_dict(state_dict, strict=True, assign=True)
     model.eval()
     return model

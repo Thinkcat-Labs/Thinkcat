@@ -2,7 +2,7 @@
 
 from .v1_0 import ThinkcatClassifier, ThinkcatRegressor, load_pretrained_model
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 __all__ = [
     "ThinkcatClassifier",

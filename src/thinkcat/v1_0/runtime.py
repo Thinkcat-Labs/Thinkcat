@@ -5,6 +5,7 @@ from __future__ import annotations
 import gc
 import math
 import threading
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Literal
 
@@ -24,8 +25,19 @@ _CUDA_BACKENDS_READY = False
 _CUDA_CACHE_LOCK = threading.Lock()
 
 
+def _autocast_ctx(device: torch.device, dtype: torch.dtype | None):
+    """Enter CUDA AMP autocast when requested; no-op on non-CUDA backends (PyTorch 2.4 MPS safe)."""
+    if device.type == "cuda" and dtype is not None:
+        return torch.amp.autocast(device_type="cuda", dtype=dtype, enabled=True)
+    return nullcontext()
+
+
 def _safe_empty_cache(device: torch.device | None = None) -> None:
-    """Thread-safe CUDA cache release (safe under expandable_segments + multi-GPU ThreadPool)."""
+    """Thread-safe accelerator cache release (CUDA expandable_segments + multi-GPU, or MPS)."""
+    if device is not None and device.type == "mps":
+        if hasattr(torch, "mps") and hasattr(torch.mps, "empty_cache"):
+            torch.mps.empty_cache()
+        return
     if not torch.cuda.is_available():
         return
     with _CUDA_CACHE_LOCK:
@@ -219,11 +231,7 @@ def record_member_kv_cache(
         cache = InferenceCache(recording=True)
         gen = torch.Generator(device=device).manual_seed(int(seed))
         try:
-            with torch.inference_mode(), torch.amp.autocast(
-                device.type,
-                dtype=amp_dtype or torch.float32,
-                enabled=(device.type == "cuda" and amp_dtype is not None),
-            ):
+            with torch.inference_mode(), _autocast_ctx(device, amp_dtype):
                 _run_member_forward(
                     model,
                     ecoc,
@@ -310,11 +318,7 @@ def _replay_member_kv(
             xq = torch.from_numpy(x_qry[pos:end]).to(device=device, dtype=torch.float32).unsqueeze(0)
             pxq = torch.from_numpy(x_preclip_qry[pos:end]).to(device=device, dtype=torch.float32).unsqueeze(0)
             try:
-                with torch.inference_mode(), torch.amp.autocast(
-                    device.type,
-                    dtype=kv_amp_dtype or torch.float32,
-                    enabled=(device.type == "cuda" and kv_amp_dtype is not None),
-                ):
+                with torch.inference_mode(), _autocast_ctx(device, kv_amp_dtype):
                     out = _run_member_forward(
                         model,
                         ecoc,
@@ -411,11 +415,7 @@ def _predict_member_oneshot(
                     preclip_full = torch.cat((preclip_c_t, pxq), dim=1)
                     gen = torch.Generator(device=device).manual_seed(int(seed))
                     try:
-                        with torch.inference_mode(), torch.amp.autocast(
-                            device.type,
-                            dtype=amp_dtype or torch.float32,
-                            enabled=(device.type == "cuda" and amp_dtype is not None),
-                        ):
+                        with torch.inference_mode(), _autocast_ctx(device, amp_dtype):
                             out = _run_member_forward(
                                 model,
                                 ecoc,

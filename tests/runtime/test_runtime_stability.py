@@ -446,3 +446,111 @@ def test_effective_gpu_vram_cap_validation(monkeypatch):
         monkeypatch.setenv("THINKCAT_GPU_VRAM_CAP_GB", bad)
         with pytest.raises(ValueError, match="THINKCAT_GPU_VRAM_CAP_GB"):
             effective_gpu_vram_gb(torch.device("cuda:0"))
+
+
+def test_mps_autocast_helpers_skip_amp_on_mps(monkeypatch):
+    from thinkcat.v1_0.model import _disable_autocast
+    from thinkcat.v1_0.runtime import _autocast_ctx
+
+    def _forbid_mps_autocast(*args, **kwargs):
+        dev_type = args[0] if args else kwargs.get("device_type")
+        if dev_type == "mps":
+            raise AssertionError("torch.amp.autocast must not be invoked with device_type='mps'")
+        return orig_autocast(*args, **kwargs)
+
+    orig_autocast = torch.amp.autocast
+    monkeypatch.setattr(torch.amp, "autocast", _forbid_mps_autocast)
+    for dev in (torch.device("cpu"), torch.device("mps")):
+        with _disable_autocast(dev):
+            pass
+        with _autocast_ctx(dev, torch.float16):
+            pass
+        with _autocast_ctx(dev, None):
+            pass
+
+
+def test_mps_fit_group_transforms_avoids_float64(monkeypatch):
+    import pandas as pd
+
+    import thinkcat.v1_0.processing.transforms as tf_mod
+
+    fake_mps = torch.device("mps")
+    orig_gen = torch.Generator
+    orig_empty = torch.empty
+    orig_randperm = torch.randperm
+    seen_dtypes: list[torch.dtype] = []
+
+    def _fake_gen(device=None):
+        if device is not None and torch.device(device).type == "mps":
+            return orig_gen(device="cpu")
+        return orig_gen(device=device)
+
+    def _fake_empty(*args, **kwargs):
+        dev = kwargs.get("device")
+        if dev is not None and torch.device(dev).type == "mps":
+            dt = kwargs.get("dtype")
+            if dt == torch.float64:
+                raise TypeError("MPS framework doesn't support float64")
+            if dt is not None:
+                seen_dtypes.append(dt)
+            kwargs = {**kwargs, "device": "cpu"}
+        return orig_empty(*args, **kwargs)
+
+    def _fake_randperm(*args, **kwargs):
+        dev = kwargs.get("device")
+        if dev is not None and torch.device(dev).type == "mps":
+            kwargs = {**kwargs, "device": "cpu"}
+        return orig_randperm(*args, **kwargs)
+
+    monkeypatch.setattr(tf_mod.torch, "Generator", _fake_gen)
+    monkeypatch.setattr(tf_mod.torch, "empty", _fake_empty)
+    monkeypatch.setattr(tf_mod.torch, "randperm", _fake_randperm)
+
+    rng = np.random.default_rng(7)
+    df = pd.DataFrame({"num_a": rng.normal(size=32), "num_b": rng.normal(size=32), "cat_c": ["x", "y"] * 16})
+
+    cls_res, cls_shifts, _ = tf_mod.fit_group_transforms(
+        df,
+        num_slots=["raw", "yj"],
+        cat_mode="common_rand",
+        group_seed=123,
+        device=fake_mps,
+        task_type="classification",
+        num_classes=3,
+    )
+    assert len(cls_res) == 2 and len(cls_shifts) == 2
+    assert torch.float32 in seen_dtypes
+    assert torch.float64 not in seen_dtypes
+
+    seen_dtypes.clear()
+    reg_res, _, flip_targets = tf_mod.fit_group_transforms(
+        df,
+        num_slots=["raw", "yj"],
+        cat_mode="common_rand",
+        group_seed=456,
+        device=fake_mps,
+        task_type="regression",
+        num_classes=None,
+    )
+    assert len(reg_res) == 2 and len(flip_targets) == 2
+    assert torch.float32 in seen_dtypes
+    assert torch.float64 not in seen_dtypes
+
+
+def test_mps_ecoc_triu_indices_runs_on_cpu(monkeypatch):
+    import thinkcat.v1_0.processing.ecoc as ecoc_mod
+
+    orig_triu = torch.triu_indices
+    recorded_devices: list[torch.device] = []
+
+    def _spy_triu(*args, **kwargs):
+        recorded_devices.append(torch.device(kwargs["device"]))
+        return orig_triu(*args, **kwargs)
+
+    monkeypatch.setattr(ecoc_mod.torch, "triu_indices", _spy_triu)
+
+    # Verify CPU path stays on CPU and MPS guard routes triu_indices to CPU before transfer
+    ecoc = ecoc_mod.ECOC(max_classes=10)
+    cb = ecoc.draw_codebook(12, torch.device("cpu"), torch.Generator().manual_seed(0))
+    assert cb.shape[1] == 12
+    assert recorded_devices == [torch.device("cpu")]

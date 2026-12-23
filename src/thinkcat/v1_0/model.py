@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import os
+from contextlib import nullcontext
 from typing import Any
 
 import torch
@@ -11,6 +12,13 @@ from torch import nn
 from torch.nn import functional as F
 
 from .config import ThinkcatConfig
+
+
+def _disable_autocast(device: torch.device):
+    """Disable AMP autocast on CUDA/CPU; no-op on MPS/other backends (avoids PyTorch 2.4 MPS errors)."""
+    if device.type in ("cuda", "cpu"):
+        return torch.amp.autocast(device_type=device.type, enabled=False)
+    return nullcontext()
 
 # =============================================================================
 # 1. Core Attention & Transformer Blocks
@@ -279,7 +287,7 @@ class CellEmbedding(nn.Module):
             return self._forward_chunk(x, cat_mask, mean)
         out_dtype = (
             torch.get_autocast_dtype(x.device.type)
-            if torch.is_autocast_enabled(x.device.type)
+            if x.device.type in ("cuda", "cpu") and torch.is_autocast_enabled(x.device.type)
             else self.num_lin.weight.dtype
         )
         out = torch.empty(
@@ -339,7 +347,7 @@ class FP32RankLinear(nn.Linear):
     """Linear projection executed in FP32 to preserve fine rank precision under FP16/BF16."""
 
     def forward(self, features: torch.Tensor) -> torch.Tensor:
-        with torch.autocast(device_type=features.device.type, enabled=False):
+        with _disable_autocast(features.device):
             return F.linear(features.float(), self.weight.float())
 
 
@@ -418,7 +426,7 @@ class ClassificationCov2Gate(nn.Module):
             r_ctx = 1024
 
         z_raw = self.z_proj(cells_ctx)
-        with torch.amp.autocast(device_type=cells_ctx.device.type, enabled=False):
+        with _disable_autocast(cells_ctx.device):
             u = F.rms_norm(cells_ctx.float(), (dim,), eps=1e-6)
             oh = F.one_hot(y_ctx.long().clamp(0, self.num_slots - 1), num_classes=self.num_slots).float()
             counts = oh.sum(dim=1)
@@ -449,7 +457,8 @@ class ClassificationCov2Gate(nn.Module):
                 m_k = torch.bmm(z_bk, z_bk.transpose(1, 2)).reshape(batch, self.num_slots, cols, cols)
                 v2 = (pi_k[:, :, None, None] * (m_k - m_all.unsqueeze(1)).square()).sum(dim=1)
                 diag_v2 = torch.diagonal(v2, dim1=-2, dim2=-1)
-                eye = torch.eye(cols, device=v2.device, dtype=torch.bool).unsqueeze(0)
+                diag_idx = torch.arange(cols, device=v2.device)
+                eye = (diag_idx[:, None] == diag_idx[None, :]).unsqueeze(0)
                 off_v2 = v2.masked_fill(eye, 0.0)
                 mean_off = off_v2.sum(dim=-1) / eff_c
                 max_off = off_v2.max(dim=-1).values
@@ -540,7 +549,7 @@ class RegressionCov2Gate(nn.Module):
             r_ctx = 1024
 
         z_raw = self.z_proj(cells_ctx)
-        with torch.amp.autocast(device_type=cells_ctx.device.type, enabled=False):
+        with _disable_autocast(cells_ctx.device):
             u = F.rms_norm(cells_ctx.float(), (dim,), eps=1e-6)
             y_f = y_ctx.float().nan_to_num(0.0).clamp(-10.0, 10.0)
             n_tot = max(1.0, float(r_ctx))
@@ -592,7 +601,8 @@ class RegressionCov2Gate(nn.Module):
                 m_k = torch.bmm(z_bk, z_bk.transpose(1, 2)).reshape(batch, self.num_bins, cols, cols)
                 v2 = (pi_k[:, :, None, None] * (m_k - m_all.unsqueeze(1)).square()).sum(dim=1)
                 diag_v2 = torch.diagonal(v2, dim1=-2, dim2=-1)
-                eye = torch.eye(cols, device=v2.device, dtype=torch.bool).unsqueeze(0)
+                diag_idx = torch.arange(cols, device=v2.device)
+                eye = (diag_idx[:, None] == diag_idx[None, :]).unsqueeze(0)
                 off_v2 = v2.masked_fill(eye, 0.0)
                 mean_off = off_v2.sum(dim=-1) / eff_c
                 max_off = off_v2.max(dim=-1).values
@@ -747,7 +757,7 @@ class MultiScaleLogKDEHead(nn.Module):
     ) -> tuple[torch.Tensor, ...]:
         k_proj = self.k_proj(h_ctx).unflatten(-1, (self.num_heads, self.head_dim))
         k_normed = self.k_head_norm(k_proj)
-        with torch.amp.autocast(device_type=h_ctx.device.type, enabled=False):
+        with _disable_autocast(h_ctx.device):
             k_unit = F.normalize(k_normed.float(), p=2.0, dim=-1, eps=1e-6)
             oh = F.one_hot(y_ctx.long().clamp(0, num_slots - 1), num_classes=num_slots).float()
             counts = oh.sum(dim=-2)
@@ -774,7 +784,7 @@ class MultiScaleLogKDEHead(nn.Module):
         q_proj = self.q_proj(h_qry).unflatten(-1, (self.num_heads, self.head_dim))
         q_normed = self.q_head_norm(q_proj)
         gates_raw = self.query_gate(h_qry)
-        with torch.amp.autocast(device_type=h_qry.device.type, enabled=False):
+        with _disable_autocast(h_qry.device):
             q_unit = F.normalize(q_normed.float(), p=2.0, dim=-1, eps=1e-6)
             betas = self._betas()
 
@@ -921,7 +931,7 @@ class MultiScaleRegKrigingHead(nn.Module):
         k_proj = self.k_proj(h_ctx).unflatten(-1, (self.num_heads, self.head_dim))
         k_normed = self.k_head_norm(k_proj)
 
-        with torch.amp.autocast(device_type=h_ctx.device.type, enabled=False):
+        with _disable_autocast(h_ctx.device):
             k_unit = F.normalize(k_normed.float(), p=2.0, dim=-1, eps=1e-6)
             y_f = y_ctx.float().nan_to_num(0.0).clamp(-100.0, 100.0)
             log_n_ctx = torch.full(
@@ -961,7 +971,7 @@ class MultiScaleRegKrigingHead(nn.Module):
         q_normed = self.q_head_norm(q_proj)
         q_ctx_feat = self.q_ctx_proj(h_qry)
 
-        with torch.amp.autocast(device_type=h_qry.device.type, enabled=False):
+        with _disable_autocast(h_qry.device):
             q_unit = F.normalize(q_normed.float(), p=2.0, dim=-1, eps=1e-6)
             betas = self._betas()
 

@@ -1556,6 +1556,8 @@ def fit_group_transforms(
             f"row_indices_per_member length ({len(row_indices_per_member)}) must match num_slots ({n_members})"
         )
     gen = torch.Generator(device=device).manual_seed(int(group_seed))
+    # Apple MPS does not support float64; +/-1 Bernoulli flips are exact in float32.
+    flip_dtype = torch.float32 if device.type == "mps" else torch.float64
 
     # 1. Target shift / target sign flip (coupled balanced across the entire group)
     class_shifts: list[int] = [0] * n_members
@@ -1569,7 +1571,7 @@ def fit_group_transforms(
             unused = unused[1:]
     elif task_type == "regression":
         for m in range(n_members):
-            s = torch.empty((1, 1), dtype=torch.float64, device=device)
+            s = torch.empty((1, 1), dtype=flip_dtype, device=device)
             s.bernoulli_(0.5, generator=gen).mul_(-2.0).add_(1.0)
             flip_targets[m] = bool(s.item() < 0.0)
 
@@ -1588,13 +1590,13 @@ def fit_group_transforms(
     n_kept = int(keep_mask.sum())
     n_num_kept = int((~from_cat_kept).sum())
 
-    # 2. Numerical FlipSign per member (coupled group stream, exact float64 bernoulli order)
+    # 2. Numerical FlipSign per member (coupled group stream, exact float64 bernoulli order on CUDA/CPU)
     num_flip_per_member: list[np.ndarray] = []
     if len(num_cols) > 0:
         for _ in range(n_members):
-            s = torch.empty((1, n_num_kept), dtype=torch.float64, device=device)
+            s = torch.empty((1, n_num_kept), dtype=flip_dtype, device=device)
             s.bernoulli_(0.5, generator=gen).mul_(-2.0).add_(1.0)
-            num_flip_per_member.append(s.squeeze(0).cpu().numpy())
+            num_flip_per_member.append(s.squeeze(0).cpu().numpy().astype(np.float64, copy=False))
     else:
         num_flip_per_member = [np.ones(0, dtype=np.float64) for _ in range(n_members)]
 
