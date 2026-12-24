@@ -5,7 +5,7 @@ All model sizes share the same architecture code (`ThinkcatModel`) and differ on
 
 ## Repository Layout
 
-Hosted checkpoints live at [`Thinkcat-Labs/Thinkcat`](https://huggingface.co/Thinkcat-Labs/Thinkcat) on Hugging Face Hub (default pinned revision `v1.0.0`):
+Hosted checkpoints live at [`Thinkcat-Labs/Thinkcat`](https://huggingface.co/Thinkcat-Labs/Thinkcat) on Hugging Face Hub and are mirrored identically at [`Thinkcat-Labs/Thinkcat`](https://modelscope.cn/models/Thinkcat-Labs/Thinkcat) on ModelScope (default pinned revision `v1.0.0`):
 
 ```text
 Thinkcat-Labs/Thinkcat
@@ -27,9 +27,16 @@ clf = ThinkcatClassifier(size="small")
 reg = ThinkcatRegressor(size="small")
 ```
 
-### Local / Offline Loading
+### Local / Offline Loading (including ModelScope Mirror)
 
-Pass either a direct `.safetensors` file path or the root weights directory (or pass `local_files_only=True` to load strictly from an existing local Hugging Face cache without network access):
+For offline environments or mainland China mirrors, download the weights from ModelScope first:
+
+```bash
+pip install modelscope
+modelscope download --model Thinkcat-Labs/Thinkcat --revision v1.0.0 --local_dir ./thinkcat_weights
+```
+
+Then pass either a direct `.safetensors` file path or the root weights directory via `checkpoint_path` (or pass `local_files_only=True` to load strictly from an existing local Hugging Face cache without network access):
 
 ```python
 clf = ThinkcatClassifier(size="small", checkpoint_path="/path/to/small/classifier.safetensors")

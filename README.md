@@ -10,6 +10,7 @@
 <p align="center">
   <a href="https://pypi.org/project/thinkcat/"><img src="https://img.shields.io/pypi/v/thinkcat?color=brightgreen&amp;label=PyPI" alt="PyPI" /></a>
   <a href="https://huggingface.co/Thinkcat-Labs/Thinkcat"><img src="https://img.shields.io/badge/Hugging%20Face-Weights-FFD21E?logo=huggingface&amp;logoColor=FFD21E&amp;style=flat" alt="Hugging Face Weights" /></a>
+  <a href="https://modelscope.cn/models/Thinkcat-Labs/Thinkcat"><img src="https://img.shields.io/badge/ModelScope-Weights-624AFF?style=flat" alt="ModelScope Weights" /></a>
   <a href="docs/inference.md"><img src="https://img.shields.io/badge/Docs-Guide-blue?style=flat" alt="Documentation" /></a>
   <br />
   <a href="#license"><img src="https://img.shields.io/badge/License-Code%20%2F%20weights-646b73?style=flat" alt="Code and model weights licenses" /></a>
@@ -92,7 +93,7 @@ See [`examples/`](examples/) for more runnable scripts.
 
 ## Checkpoints
 
-Pretrained weights are hosted on Hugging Face Hub at [`Thinkcat-Labs/Thinkcat`](https://huggingface.co/Thinkcat-Labs/Thinkcat):
+Pretrained weights are hosted on Hugging Face Hub at [`Thinkcat-Labs/Thinkcat`](https://huggingface.co/Thinkcat-Labs/Thinkcat) and mirrored on ModelScope at [`Thinkcat-Labs/Thinkcat`](https://modelscope.cn/models/Thinkcat-Labs/Thinkcat) (pinned tag `v1.0.0`):
 
 | Model | Parameters | `size` | Classification | Regression |
 | :--- | ---: | :---: | :--- | :--- |
@@ -101,7 +102,7 @@ Pretrained weights are hosted on Hugging Face Hub at [`Thinkcat-Labs/Thinkcat`](
 ## Documentation
 
 - **[Inference Details](docs/inference.md)** — `max_context` / `max_features` bounds, adaptive ensembling, precision, KV caching, and multi-GPU execution.
-- **[Checkpoint Guide](docs/checkpoints.md)** — Hugging Face Hub layout, offline `.safetensors` loading (`checkpoint_path` / `local_files_only`), and direct PyTorch loading.
+- **[Checkpoint Guide](docs/checkpoints.md)** — Hugging Face & ModelScope mirror layout, offline `.safetensors` loading (`checkpoint_path` / `local_files_only`), and direct PyTorch loading.
 - **[Examples](examples/)** — runnable scripts for classification, probabilistic regression (`mean` / `median` / `quantiles` / `raw`), mixed DataFrames (`>10` classes), KV-cached batching, and scikit-learn `Pipeline` / `GridSearchCV`.
 
 ## License
