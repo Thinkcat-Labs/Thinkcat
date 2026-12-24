@@ -1,6 +1,6 @@
 # Checkpoints
 
-Thinkcat stores pretrained weights as pure-parameter `.safetensors` files with zero training state.
+Thinkcat distributes pretrained weights in `.safetensors` format.
 All model sizes share the same architecture code (`ThinkcatModel`) and differ only in backbone width and depth configuration.
 
 ## Repository Layout

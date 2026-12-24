@@ -18,7 +18,7 @@
   <a href="#installation"><img src="https://img.shields.io/badge/PyTorch-2.4%2B-646b73?style=flat" alt="PyTorch 2.4+" /></a>
 </p>
 
-**Thinkcat** is a scikit-learn compatible tabular foundation model for zero-shot classification and regression. It accepts NumPy arrays and pandas DataFrames with mixed numerical, categorical, datetime, and missing values. Pretrained weights stay fixed at inference time: `fit(X_train, y_train)` encodes your training table as in-context memory with zero gradient updates, and `predict(X_test)` generates predictions in a single forward pass with no hyperparameter tuning required.
+**Thinkcat** is a scikit-learn compatible tabular foundation model pretrained exclusively on synthetic tabular data for zero-shot classification and regression. It accepts NumPy arrays and pandas DataFrames with mixed numerical, categorical, datetime, and missing values. Pretrained weights stay fixed at inference time: `fit(X_train, y_train)` encodes your training table as in-context memory with zero gradient updates, and `predict(X_test)` generates predictions in a single forward pass with no hyperparameter tuning required.
 
 | Task | Estimator | Output |
 | :--- | :--- | :--- |
